@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D纸雕分层编辑器</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <aside id="layer-panel" class="panel">
+      <div class="panel-header">
+        <h2>纸层管理</h2>
+        <button id="btn-add-layer" title="添加纸层">+</button>
+      </div>
+      <div id="layer-list"></div>
+      <div id="layer-props" class="props-section"></div>
+      <div class="export-section">
+        <button id="btn-export-svg">导出SVG切割文件</button>
+      </div>
+    </aside>
+    <main id="viewport-container">
+      <canvas id="canvas3d"></canvas>
+      <canvas id="canvas2d"></canvas>
+      <div id="toolbar">
+        <button class="tool-btn active" data-tool="select" title="选择工具">⬚</button>
+        <button class="tool-btn" data-tool="pen" title="钢笔工具（贝塞尔）">✎</button>
+        <button class="tool-btn" data-tool="rect" title="矩形镂空">▭</button>
+        <button class="tool-btn" data-tool="circle" title="圆形镂空">○</button>
+        <button class="tool-btn" data-tool="eraser" title="擦除镂空区域">⊘</button>
+      </div>
+      <div id="lighting-controls">
+        <label>LED强度 <input type="range" id="led-intensity" min="0" max="3" step="0.1" value="1.5" /></label>
+        <label>LED色温 <input type="range" id="led-color-temp" min="2000" max="8000" step="100" value="4500" /></label>
+        <label>环境光 <input type="range" id="ambient-intensity" min="0" max="1" step="0.05" value="0.15" /></label>
+      </div>
+    </main>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
