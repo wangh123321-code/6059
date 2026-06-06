@@ -71,13 +71,72 @@ class LayerState {
       };
     }
 
+    function openWavePath(startX, startY, length, amp, freq) {
+      const pts = [];
+      const segments = 8;
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        const x = startX + t * length;
+        const y = startY + Math.sin(t * freq * Math.PI * 2) * amp;
+        pts.push({ x, y, cp1x: x, cp1y: y, cp2x: x, cp2y: y });
+      }
+      return {
+        id: pid(), closed: false, cutout: true,
+        points: pts
+      };
+    }
+
+    function openCurvePath(x1, y1, x2, y2, x3, y3) {
+      return {
+        id: pid(), closed: false, cutout: true,
+        points: [
+          { x: x1, y: y1, cp1x: x1, cp1y: y1, cp2x: (x1 + x2) / 2, cp2y: (y1 + y2) / 2 - 20 },
+          { x: x2, y: y2, cp1x: (x1 + x2) / 2, cp1y: (y1 + y2) / 2 + 20, cp2x: (x2 + x3) / 2, cp2y: (y2 + y3) / 2 - 20 },
+          { x: x3, y: y3, cp1x: (x2 + x3) / 2, cp1y: (y2 + y3) / 2 + 20, cp2x: x3, cp2y: y3 }
+        ]
+      };
+    }
+
     const cx = 100, cy = 100;
     switch (layerIndex) {
-      case 0: return [circlePath(cx, cy, 35), circlePath(cx - 50, cy - 40, 12), circlePath(cx + 55, cy + 30, 10)];
-      case 1: return [circlePath(cx, cy, 28), circlePath(cx - 40, cy + 45, 15), circlePath(cx + 45, cy - 35, 18)];
-      case 2: return [circlePath(cx, cy, 22), rectPath(cx - 50, cy, 30, 40), circlePath(cx + 50, cy + 40, 14)];
-      case 3: return [circlePath(cx, cy, 18), circlePath(cx + 35, cy - 40, 20), rectPath(cx - 40, cy + 30, 25, 35)];
-      case 4: return [circlePath(cx, cy, 50)];
+      case 0:
+        return [
+          circlePath(cx, cy, 35),
+          circlePath(cx - 50, cy - 40, 12),
+          circlePath(cx + 55, cy + 30, 10),
+          openWavePath(40, 20, 120, 5, 2),
+          openWavePath(40, 180, 120, 5, 2)
+        ];
+      case 1:
+        return [
+          circlePath(cx, cy, 28),
+          circlePath(cx - 40, cy + 45, 15),
+          circlePath(cx + 45, cy - 35, 18),
+          openCurvePath(30, 60, 100, 30, 170, 60),
+          openCurvePath(30, 140, 100, 170, 170, 140)
+        ];
+      case 2:
+        return [
+          circlePath(cx, cy, 22),
+          rectPath(cx - 50, cy, 30, 40),
+          circlePath(cx + 50, cy + 40, 14),
+          openWavePath(60, 10, 80, 8, 1.5),
+          openWavePath(60, 190, 80, 8, 1.5)
+        ];
+      case 3:
+        return [
+          circlePath(cx, cy, 18),
+          circlePath(cx + 35, cy - 40, 20),
+          rectPath(cx - 40, cy + 30, 25, 35),
+          openCurvePath(20, 100, 100, 80, 180, 100),
+          openWavePath(10, 30, 50, 3, 3)
+        ];
+      case 4:
+        return [
+          circlePath(cx, cy, 50),
+          openWavePath(20, 20, 160, 6, 3),
+          openWavePath(20, 180, 160, 6, 3)
+        ];
       default: return [];
     }
   }

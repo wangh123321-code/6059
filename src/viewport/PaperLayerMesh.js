@@ -11,37 +11,69 @@ export function generateCutoutTexture(layer, paperSize) {
   ctx.fillRect(0, 0, resolution, resolution);
 
   if (layer.paths && layer.paths.length > 0) {
-    ctx.fillStyle = '#000000';
-    ctx.beginPath();
-    for (const path of layer.paths) {
-      if (!path.closed || path.points.length < 3) continue;
-      const p0 = path.points[0];
-      const sx = (p0.x / paperSize.width) * resolution;
-      const sy = (p0.y / paperSize.height) * resolution;
-      ctx.moveTo(sx, sy);
-      for (let i = 1; i < path.points.length; i++) {
-        const prev = path.points[i - 1];
-        const curr = path.points[i];
-        const cp1x = (prev.cp2x / paperSize.width) * resolution;
-        const cp1y = (prev.cp2y / paperSize.height) * resolution;
-        const cp2x = (curr.cp1x / paperSize.width) * resolution;
-        const cp2y = (curr.cp1y / paperSize.height) * resolution;
-        const ex = (curr.x / paperSize.width) * resolution;
-        const ey = (curr.y / paperSize.height) * resolution;
-        ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, ex, ey);
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const closedPaths = layer.paths.filter(p => p.closed && p.points.length >= 3);
+    const openPaths = layer.paths.filter(p => !p.closed && p.points.length >= 2);
+
+    if (openPaths.length > 0) {
+      for (const path of openPaths) {
+        ctx.beginPath();
+        const p0 = path.points[0];
+        const sx = (p0.x / paperSize.width) * resolution;
+        const sy = (p0.y / paperSize.height) * resolution;
+        ctx.moveTo(sx, sy);
+        for (let i = 1; i < path.points.length; i++) {
+          const prev = path.points[i - 1];
+          const curr = path.points[i];
+          const cp1x = (prev.cp2x / paperSize.width) * resolution;
+          const cp1y = (prev.cp2y / paperSize.height) * resolution;
+          const cp2x = (curr.cp1x / paperSize.width) * resolution;
+          const cp2y = (curr.cp1y / paperSize.height) * resolution;
+          const ex = (curr.x / paperSize.width) * resolution;
+          const ey = (curr.y / paperSize.height) * resolution;
+          ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, ex, ey);
+        }
+        ctx.stroke();
       }
-      const last = path.points[path.points.length - 1];
-      const first = path.points[0];
-      const cp1x = (last.cp2x / paperSize.width) * resolution;
-      const cp1y = (last.cp2y / paperSize.height) * resolution;
-      const cp2x = (first.cp1x / paperSize.width) * resolution;
-      const cp2y = (first.cp1y / paperSize.height) * resolution;
-      const ex = (first.x / paperSize.width) * resolution;
-      const ey = (first.y / paperSize.height) * resolution;
-      ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, ex, ey);
-      ctx.closePath();
     }
-    ctx.fill();
+
+    if (closedPaths.length > 0) {
+      ctx.fillStyle = '#000000';
+      ctx.beginPath();
+      ctx.rect(0, 0, resolution, resolution);
+      for (const path of closedPaths) {
+        const p0 = path.points[0];
+        const sx = (p0.x / paperSize.width) * resolution;
+        const sy = (p0.y / paperSize.height) * resolution;
+        ctx.moveTo(sx, sy);
+        for (let i = 1; i < path.points.length; i++) {
+          const prev = path.points[i - 1];
+          const curr = path.points[i];
+          const cp1x = (prev.cp2x / paperSize.width) * resolution;
+          const cp1y = (prev.cp2y / paperSize.height) * resolution;
+          const cp2x = (curr.cp1x / paperSize.width) * resolution;
+          const cp2y = (curr.cp1y / paperSize.height) * resolution;
+          const ex = (curr.x / paperSize.width) * resolution;
+          const ey = (curr.y / paperSize.height) * resolution;
+          ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, ex, ey);
+        }
+        const last = path.points[path.points.length - 1];
+        const first = path.points[0];
+        const cp1x = (last.cp2x / paperSize.width) * resolution;
+        const cp1y = (last.cp2y / paperSize.height) * resolution;
+        const cp2x = (first.cp1x / paperSize.width) * resolution;
+        const cp2y = (first.cp1y / paperSize.height) * resolution;
+        const ex = (first.x / paperSize.width) * resolution;
+        const ey = (first.y / paperSize.height) * resolution;
+        ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, ex, ey);
+        ctx.closePath();
+      }
+      ctx.fill('evenodd');
+    }
   }
 
   const imageData = ctx.getImageData(0, 0, resolution, resolution);
