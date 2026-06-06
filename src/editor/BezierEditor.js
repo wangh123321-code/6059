@@ -1,5 +1,5 @@
 import { globalBus } from '../core/EventBus.js';
-import { layerState, DEFAULT_PAPER_SIZE } from '../core/LayerState.js';
+import { layerState, DEFAULT_PAPER_SIZE, isGroup, isLayer } from '../core/LayerState.js';
 import {
   createBezierPath,
   addPoint,
@@ -29,6 +29,25 @@ class BezierEditor {
     this._render();
   }
 
+  _getEditableActive() {
+    const active = layerState.getActive();
+    if (!active) return null;
+    if (isLayer(active)) return active;
+    if (isGroup(active)) {
+      const flattened = layerState.getFlattenedLayers();
+      const firstInGroup = flattened.find(l => {
+        let parent = layerState._findParent(l.id);
+        while (parent) {
+          if (parent.id === active.id) return true;
+          parent = layerState._findParent(parent.id);
+        }
+        return false;
+      });
+      return firstInGroup || null;
+    }
+    return null;
+  }
+
   _bindEvents() {
     this.canvas.addEventListener('mousedown', (e) => this._onMouseDown(e));
     this.canvas.addEventListener('mousemove', (e) => this._onMouseMove(e));
@@ -55,7 +74,7 @@ class BezierEditor {
     const screenX = clientX - rect.left;
     const screenY = clientY - rect.top;
 
-    const active = layerState.getActive();
+    const active = this._getEditableActive();
     if (!active) return { x: 0, y: 0 };
 
     const z = active.zOffset;
@@ -153,7 +172,7 @@ class BezierEditor {
   }
 
   _onSelectDown(pos) {
-    const active = layerState.getActive();
+    const active = this._getEditableActive();
     if (!active) return;
 
     for (let i = active.paths.length - 1; i >= 0; i--) {
@@ -178,7 +197,7 @@ class BezierEditor {
   }
 
   _onEraserDown(pos) {
-    const active = layerState.getActive();
+    const active = this._getEditableActive();
     if (!active) return;
     for (let i = active.paths.length - 1; i >= 0; i--) {
       const path = active.paths[i];
@@ -225,7 +244,7 @@ class BezierEditor {
   }
 
   _findHoverTarget(pos) {
-    const active = layerState.getActive();
+    const active = this._getEditableActive();
     if (!active) return null;
     for (let i = active.paths.length - 1; i >= 0; i--) {
       const hit = findPointAt(active.paths[i], pos.x, pos.y, 12);
@@ -235,7 +254,7 @@ class BezierEditor {
   }
 
   _commitActiveLayer() {
-    const active = layerState.getActive();
+    const active = this._getEditableActive();
     if (active) {
       this.viewport.refreshLayer(active.id);
     }
@@ -263,7 +282,7 @@ class BezierEditor {
   }
 
   _renderSelection() {
-    const active = layerState.getActive();
+    const active = this._getEditableActive();
     if (!active) return;
     const z = active.zOffset;
 
@@ -374,7 +393,7 @@ class BezierEditor {
 
   _renderCurrentPath() {
     if (!this.currentPath || this.currentPath.points.length < 1) return;
-    const active = layerState.getActive();
+    const active = this._getEditableActive();
     if (!active) return;
     const z = active.zOffset;
 

@@ -1,12 +1,14 @@
 import { globalBus } from './EventBus.js';
 
 const MAX_LAYERS = 20;
+const MAX_NEST_DEPTH = 5;
 const DEFAULT_PAPER_SIZE = { width: 200, height: 200 };
 
 let _nextId = 1;
 
 function createLayer(overrides = {}) {
   return {
+    type: 'layer',
     id: _nextId++,
     name: overrides.name || `纸层 ${_nextId - 1}`,
     visible: true,
@@ -17,6 +19,28 @@ function createLayer(overrides = {}) {
     paths: [],
     ...overrides
   };
+}
+
+function createGroup(overrides = {}) {
+  return {
+    type: 'group',
+    id: _nextId++,
+    name: overrides.name || `组 ${_nextId - 1}`,
+    visible: true,
+    locked: false,
+    expanded: true,
+    zOffset: 0,
+    children: [],
+    ...overrides
+  };
+}
+
+function isGroup(node) {
+  return node && node.type === 'group';
+}
+
+function isLayer(node) {
+  return node && node.type === 'layer';
 }
 
 class LayerState {
@@ -147,102 +171,433 @@ class LayerState {
     return colors[index % colors.length];
   }
 
+  _findNode(id, nodes = this.layers) {
+    for (const node of nodes) {
+      if (node.id === id) return node;
+      if (isGroup(node) && node.children.length > 0) {
+        const found = this._findNode(id, node.children);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
+  _findParent(id, nodes = this.layers, parent = null) {
+    for (const node of nodes) {
+      if (node.id === id) return parent;
+      if (isGroup(node) && node.children.length > 0) {
+        const found = this._findParent(id, node.children, node);
+        if (found !== null) return found;
+      }
+    }
+    return null;
+  }
+
+  _removeNode(id, nodes = this.layers) {
+    for (let i = 0; i < nodes.length; i++) {
+      if (nodes[i].id === id) {
+        return nodes.splice(i, 1)[0];
+      }
+      if (isGroup(nodes[i]) && nodes[i].children.length > 0) {
+        const removed = this._removeNode(id, nodes[i].children);
+        if (removed) return removed;
+      }
+    }
+    return null;
+  }
+
+  _getNestDepth(node, currentDepth = 0) {
+    if (!isGroup(node)) return currentDepth;
+    if (!node.children || node.children.length === 0) return currentDepth + 1;
+    let maxChildDepth = currentDepth + 1;
+    for (const child of node.children) {
+      const childDepth = this._getNestDepth(child, currentDepth + 1);
+      maxChildDepth = Math.max(maxChildDepth, childDepth);
+    }
+    return maxChildDepth;
+  }
+
+  _canInsertIntoGroup(targetGroup, sourceNode) {
+    if (!isGroup(targetGroup)) return false;
+    if (targetGroup.id === sourceNode.id) return false;
+    if (isGroup(sourceNode)) {
+      const sourceDepth = this._getNestDepth(sourceNode, 0);
+      const targetParentDepth = this._getNestDepth(targetGroup, 0);
+      if (targetParentDepth + sourceDepth > MAX_NEST_DEPTH) {
+        return false;
+      }
+    } else {
+      const targetDepth = this._getNestDepth(targetGroup, 0);
+      if (targetDepth >= MAX_NEST_DEPTH) return false;
+    }
+    let parent = this._findParent(targetGroup.id);
+    while (parent) {
+      if (parent.id === sourceNode.id) return false;
+      parent = this._findParent(parent.id);
+    }
+    return true;
+  }
+
+  _traverseFlatten(nodes = this.layers, parentVisible = true, parentLocked = false, result = []) {
+    for (const node of nodes) {
+      const effectiveVisible = parentVisible && node.visible;
+      const effectiveLocked = parentLocked || node.locked;
+      if (isLayer(node)) {
+        result.push({
+          ...node,
+          _effectiveVisible: effectiveVisible,
+          _effectiveLocked: effectiveLocked
+        });
+      } else if (isGroup(node)) {
+        this._traverseFlatten(node.children, effectiveVisible, effectiveLocked, result);
+      }
+    }
+    return result;
+  }
+
+  _traverseTree(nodes = this.layers, depth = 0, parentVisible = true, parentLocked = false, result = []) {
+    for (const node of nodes) {
+      const effectiveVisible = parentVisible && node.visible;
+      const effectiveLocked = parentLocked || node.locked;
+      result.push({
+        ...node,
+        _depth: depth,
+        _effectiveVisible: effectiveVisible,
+        _effectiveLocked: effectiveLocked
+      });
+      if (isGroup(node) && node.expanded && node.children.length > 0) {
+        this._traverseTree(node.children, depth + 1, effectiveVisible, effectiveLocked, result);
+      }
+    }
+    return result;
+  }
+
+  _countAllLayers(nodes = this.layers) {
+    let count = 0;
+    for (const node of nodes) {
+      if (isLayer(node)) count++;
+      else if (isGroup(node)) count += this._countAllLayers(node.children);
+    }
+    return count;
+  }
+
+  _updateGroupZOffset(group) {
+    if (!isGroup(group)) return;
+    const layers = this._traverseFlatten(group.children);
+    if (layers.length === 0) {
+      group.zOffset = 0;
+      return;
+    }
+    const sum = layers.reduce((acc, l) => acc + l.zOffset, 0);
+    group.zOffset = sum / layers.length;
+  }
+
+  _updateAllGroupZOffsets(nodes = this.layers) {
+    for (const node of nodes) {
+      if (isGroup(node)) {
+        this._updateAllGroupZOffsets(node.children);
+        this._updateGroupZOffset(node);
+      }
+    }
+  }
+
   addLayer() {
-    if (this.layers.length >= MAX_LAYERS) return null;
-    const maxZ = this.layers.reduce((max, l) => Math.max(max, l.zOffset), 0);
+    const totalLayers = this._countAllLayers();
+    if (totalLayers >= MAX_LAYERS) return null;
+    const flattened = this.getFlattenedLayers();
+    const maxZ = flattened.reduce((max, l) => Math.max(max, l.zOffset), 0);
     const layer = createLayer({
       zOffset: maxZ + 5,
-      color: this._defaultColor(this.layers.length)
+      color: this._defaultColor(totalLayers)
     });
-    this.layers.push(layer);
+    this.layers.unshift(layer);
     this.activeLayerId = layer.id;
     this._emitChange();
     return layer;
   }
 
-  removeLayer(id) {
-    if (this.layers.length <= 1) return;
-    const idx = this.layers.findIndex(l => l.id === id);
-    if (idx < 0) return;
-    this.layers.splice(idx, 1);
-    if (this.activeLayerId === id) {
-      this.activeLayerId = this.layers[Math.min(idx, this.layers.length - 1)].id;
+  addGroup(layerIds = []) {
+    const group = createGroup();
+    const addedLayers = [];
+
+    for (const id of layerIds) {
+      const node = this._removeNode(id);
+      if (node) {
+        group.children.push(node);
+        addedLayers.push(node);
+      }
     }
+
+    this.layers.unshift(group);
+    this._updateGroupZOffset(group);
+    this.activeLayerId = group.id;
+    this._emitChange();
+    return group;
+  }
+
+  ungroup(groupId) {
+    const group = this._findNode(groupId);
+    if (!isGroup(group)) return null;
+
+    const parent = this._findParent(groupId);
+    const targetArray = parent ? parent.children : this.layers;
+    const groupIdx = targetArray.findIndex(n => n.id === groupId);
+
+    const children = [...group.children];
+    targetArray.splice(groupIdx, 1, ...children);
+
+    this._updateAllGroupZOffsets();
+    if (this.activeLayerId === groupId && children.length > 0) {
+      this.activeLayerId = children[0].id;
+    }
+    this._emitChange();
+    return children;
+  }
+
+  removeLayer(id) {
+    const node = this._findNode(id);
+    if (!node) return;
+
+    const totalLayers = this._countAllLayers();
+    const nodeLayerCount = isGroup(node) ? this._countAllLayers([node]) : 1;
+
+    if (totalLayers - nodeLayerCount < 1) return;
+
+    const parent = this._findParent(id);
+    const siblings = parent ? parent.children : this.layers;
+    const idx = siblings.findIndex(n => n.id === id);
+
+    siblings.splice(idx, 1);
+
+    if (this.activeLayerId === id) {
+      if (siblings.length > 0) {
+        const newActive = siblings[Math.min(idx, siblings.length - 1)];
+        if (isGroup(newActive) && newActive.children.length > 0) {
+          this.activeLayerId = this._traverseFlatten([newActive])[0]?.id || newActive.id;
+        } else {
+          this.activeLayerId = newActive.id;
+        }
+      } else if (parent) {
+        this.activeLayerId = parent.id;
+      } else {
+        const all = this.getFlattenedLayers();
+        if (all.length > 0) this.activeLayerId = all[0].id;
+      }
+    }
+
+    this._updateAllGroupZOffsets();
     this._emitChange();
   }
 
   setActive(id) {
     if (this.activeLayerId === id) return;
+    const node = this._findNode(id);
+    if (!node) return;
     this.activeLayerId = id;
     this._emitChange();
   }
 
   getActive() {
-    return this.layers.find(l => l.id === this.activeLayerId) || null;
+    return this._findNode(this.activeLayerId) || null;
+  }
+
+  findLayer(id) {
+    return this._findNode(id);
   }
 
   updateLayer(id, props) {
-    const layer = this.layers.find(l => l.id === id);
-    if (!layer) return;
-    Object.assign(layer, props);
+    const node = this._findNode(id);
+    if (!node) return;
+    if (isGroup(node) && props.zOffset !== undefined) {
+      delete props.zOffset;
+    }
+    Object.assign(node, props);
+    if (isLayer(node) && props.zOffset !== undefined) {
+      const parent = this._findParent(id);
+      if (parent) this._updateGroupZOffset(parent);
+    }
     this._emitChange();
   }
 
   moveLayer(id, direction) {
-    const idx = this.layers.findIndex(l => l.id === id);
-    if (idx < 0) return;
+    const node = this._findNode(id);
+    if (!node) return;
+
+    const parent = this._findParent(id);
+    const siblings = parent ? parent.children : this.layers;
+    const idx = siblings.findIndex(n => n.id === id);
     const newIdx = idx + direction;
-    if (newIdx < 0 || newIdx >= this.layers.length) return;
-    [this.layers[idx], this.layers[newIdx]] = [this.layers[newIdx], this.layers[idx]];
+
+    if (newIdx < 0 || newIdx >= siblings.length) return;
+
+    [siblings[idx], siblings[newIdx]] = [siblings[newIdx], siblings[idx]];
+    this._updateAllGroupZOffsets();
     this._emitChange();
   }
 
+  moveNodeToGroup(nodeId, targetGroupId, insertIndex = null) {
+    const node = this._findNode(nodeId);
+    const targetGroup = this._findNode(targetGroupId);
+
+    if (!node || !targetGroup) return false;
+    if (!this._canInsertIntoGroup(targetGroup, node)) return false;
+
+    this._removeNode(nodeId);
+
+    if (insertIndex === null || insertIndex >= targetGroup.children.length) {
+      targetGroup.children.push(node);
+    } else {
+      targetGroup.children.splice(Math.max(0, insertIndex), 0, node);
+    }
+
+    this._updateGroupZOffset(targetGroup);
+    const grandparent = this._findParent(targetGroupId);
+    if (grandparent) this._updateGroupZOffset(grandparent);
+    this._emitChange();
+    return true;
+  }
+
+  moveNodeToSibling(nodeId, targetSiblingId, position = 'after') {
+    const node = this._findNode(nodeId);
+    const target = this._findNode(targetSiblingId);
+
+    if (!node || !target) return false;
+    if (node.id === target.id) return false;
+
+    const targetParent = this._findParent(targetSiblingId);
+    const targetSiblings = targetParent ? targetParent.children : this.layers;
+    const targetIdx = targetSiblings.findIndex(n => n.id === targetSiblingId);
+
+    if (isGroup(targetParent) && !this._canInsertIntoGroup(targetParent, node)) {
+      return false;
+    }
+
+    this._removeNode(nodeId);
+
+    const newTargetIdx = targetSiblings.findIndex(n => n.id === targetSiblingId);
+    const insertIdx = position === 'before' ? newTargetIdx : newTargetIdx + 1;
+    targetSiblings.splice(insertIdx, 0, node);
+
+    this._updateAllGroupZOffsets();
+    this._emitChange();
+    return true;
+  }
+
   toggleVisibility(id) {
-    const layer = this.layers.find(l => l.id === id);
-    if (!layer) return;
-    layer.visible = !layer.visible;
+    const node = this._findNode(id);
+    if (!node) return;
+    node.visible = !node.visible;
+    this._emitChange();
+  }
+
+  toggleLock(id) {
+    const node = this._findNode(id);
+    if (!node) return;
+    node.locked = !node.locked;
+    this._emitChange();
+  }
+
+  toggleExpand(id) {
+    const node = this._findNode(id);
+    if (!isGroup(node)) return;
+    node.expanded = !node.expanded;
     this._emitChange();
   }
 
   addPathToActive(path) {
-    const layer = this.getActive();
-    if (!layer) return;
-    layer.paths.push(path);
+    const active = this.getActive();
+    if (!active || !isLayer(active)) return;
+    active.paths.push(path);
     this._emitChange();
   }
 
   removePathFromLayer(layerId, pathId) {
-    const layer = this.layers.find(l => l.id === layerId);
-    if (!layer) return;
+    const layer = this._findNode(layerId);
+    if (!layer || !isLayer(layer)) return;
     layer.paths = layer.paths.filter(p => p.id !== pathId);
     this._emitChange();
   }
 
   updatePathInLayer(layerId, pathId, updates) {
-    const layer = this.layers.find(l => l.id === layerId);
-    if (!layer) return;
+    const layer = this._findNode(layerId);
+    if (!layer || !isLayer(layer)) return;
     const path = layer.paths.find(p => p.id === pathId);
     if (!path) return;
     Object.assign(path, updates);
     this._emitChange();
   }
 
+  getFlattenedLayers() {
+    return this._traverseFlatten();
+  }
+
   getSortedLayers() {
-    return [...this.layers].sort((a, b) => a.zOffset - b.zOffset);
+    return [...this.getFlattenedLayers()].sort((a, b) => a.zOffset - b.zOffset);
+  }
+
+  getTreeLayers() {
+    return this._traverseTree();
+  }
+
+  getMaxNestDepth() {
+    return MAX_NEST_DEPTH;
   }
 
   _emitChange() {
     globalBus.emit('layer:change', this.getSnapshot());
   }
 
+  _cloneNode(node) {
+    if (isGroup(node)) {
+      return {
+        ...node,
+        children: node.children.map(c => this._cloneNode(c)),
+        paths: []
+      };
+    }
+    return {
+      ...node,
+      paths: [...node.paths]
+    };
+  }
+
   getSnapshot() {
     return {
-      layers: this.layers.map(l => ({ ...l, paths: [...l.paths] })),
+      layers: this.layers.map(l => this._cloneNode(l)),
       activeLayerId: this.activeLayerId
     };
+  }
+
+  loadData(data) {
+    if (!data || !data.layers) return;
+
+    this._nextId = 1;
+
+    const migrateNode = (node) => {
+      if (!node.type) {
+        node.type = 'layer';
+      }
+      if (node.id >= this._nextId) {
+        this._nextId = node.id + 1;
+      }
+      if (isGroup(node)) {
+        if (!node.children) node.children = [];
+        if (node.expanded === undefined) node.expanded = true;
+        if (!node.zOffset) node.zOffset = 0;
+        node.children = node.children.map(migrateNode);
+      } else {
+        if (!node.paths) node.paths = [];
+      }
+      return node;
+    };
+
+    this.layers = data.layers.map(migrateNode);
+    this.activeLayerId = data.activeLayerId || this.layers[0]?.id || null;
+    this._updateAllGroupZOffsets();
+    this._emitChange();
   }
 }
 
 export const layerState = new LayerState();
-export { createLayer, MAX_LAYERS, DEFAULT_PAPER_SIZE };
+export { createLayer, createGroup, isGroup, isLayer, MAX_LAYERS, MAX_NEST_DEPTH, DEFAULT_PAPER_SIZE };
 export default LayerState;

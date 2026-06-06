@@ -162,8 +162,8 @@ class Viewport3D {
   }
 
   _syncLayers() {
-    const snapshot = layerState.getSnapshot();
-    const activeIds = new Set(snapshot.layers.map(l => l.id));
+    const flattened = layerState.getFlattenedLayers();
+    const activeIds = new Set(flattened.map(l => l.id));
 
     for (const [id, mesh] of this.meshes) {
       if (!activeIds.has(id)) {
@@ -193,7 +193,7 @@ class Viewport3D {
       if (this.meshes.has(layer.id)) {
         const mesh = this.meshes.get(layer.id);
         updateMeshFromLayer(mesh, layer, this.paperSize, cutoutTex);
-        mesh.visible = layer.visible;
+        mesh.visible = layer._effectiveVisible !== undefined ? layer._effectiveVisible : layer.visible;
       } else {
         const mesh = createPaperLayerMesh(layer, index, this.paperSize, cutoutTex, {
           vertexShader: paperVertexShader,
@@ -201,7 +201,7 @@ class Viewport3D {
           ledIntensity: this.ledIntensity,
           ambientIntensity: this.ambientIntensity
         });
-        mesh.visible = layer.visible;
+        mesh.visible = layer._effectiveVisible !== undefined ? layer._effectiveVisible : layer.visible;
         this.scene.add(mesh);
         this.meshes.set(layer.id, mesh);
       }
@@ -316,8 +316,10 @@ class Viewport3D {
   }
 
   refreshLayer(layerId) {
-    const layer = layerState.layers.find(l => l.id === layerId);
+    const layer = layerState.findLayer(layerId);
     if (!layer) return;
+    const flattened = layerState.getFlattenedLayers();
+    const layerWithEffective = flattened.find(l => l.id === layerId);
     const cutoutTex = generateCutoutTexture(layer, this.paperSize);
     if (this.cutoutTextures.has(layer.id)) {
       this.cutoutTextures.get(layer.id).dispose();
@@ -327,6 +329,11 @@ class Viewport3D {
     const mesh = this.meshes.get(layer.id);
     if (mesh) {
       updateMeshFromLayer(mesh, layer, this.paperSize, cutoutTex);
+      if (layerWithEffective) {
+        mesh.visible = layerWithEffective._effectiveVisible !== undefined
+          ? layerWithEffective._effectiveVisible
+          : layer.visible;
+      }
       this._updateOcclusionUniforms();
     }
   }

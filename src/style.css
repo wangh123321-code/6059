@@ -103,6 +103,140 @@ html, body {
   border-color: var(--accent);
 }
 
+.tree-node {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+  border: 1px solid transparent;
+  margin-bottom: 2px;
+  position: relative;
+  user-select: none;
+}
+
+.tree-node:hover {
+  background: #ffffff0a;
+}
+
+.tree-node.active {
+  background: var(--layer-active);
+  border-color: var(--accent);
+}
+
+.tree-node.locked {
+  opacity: 0.6;
+}
+
+.tree-node.hidden-layer {
+  opacity: 0.4;
+}
+
+.tree-node.is-group {
+  font-weight: 500;
+}
+
+.tree-node.dragging {
+  opacity: 0.4;
+}
+
+.tree-node.drag-over {
+  border-style: dashed;
+}
+
+.tree-node.drag-before::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+.tree-node.drag-after::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+.tree-node.drag-inside {
+  background: var(--accent) !important;
+  opacity: 0.8;
+}
+
+.tree-node.drag-inside .layer-name {
+  color: white;
+}
+
+.expand-btn {
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--text-dim);
+  cursor: pointer;
+  border-radius: 3px;
+  flex-shrink: 0;
+  transition: color 0.15s;
+}
+
+.expand-btn:hover {
+  color: var(--text);
+  background: #ffffff10;
+}
+
+.type-icon {
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.node-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.layer-lock {
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  transition: color 0.15s;
+}
+
+.layer-lock:hover {
+  color: var(--text);
+}
+
+.layer-lock.locked {
+  color: var(--accent);
+}
+
 .layer-color-swatch {
   width: 20px;
   height: 20px;
@@ -355,4 +489,32 @@ html, body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #5a5a7a;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(-10px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+@keyframes fadeOut {
+  from { opacity: 1; transform: translateX(-50%) translateY(0); }
+  to { opacity: 0; transform: translateX(-50%) translateY(-10px); }
+}
+
+.toast-message {
+  animation: fadeIn 0.2s ease;
+}
+
+#layer-panel .panel-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#layer-panel .panel-header h2 {
+  flex: 1;
+}
+
+#btn-add-group {
+  order: 2;
 }

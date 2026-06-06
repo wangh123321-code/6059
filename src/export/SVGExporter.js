@@ -53,7 +53,7 @@ ${pathsContent}</svg>`;
   }
 
   downloadLayer(layerId) {
-    const layer = layerState.layers.find(l => l.id === layerId);
+    const layer = layerState.findLayer(layerId);
     if (!layer) return;
     const svg = this._generateLayerSVG(layer);
     const name = layer.name.replace(/[/\\?%*:|"<>]/g, '_');
