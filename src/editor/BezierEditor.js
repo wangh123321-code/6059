@@ -36,7 +36,7 @@ class BezierEditor {
     this.canvas.addEventListener('dblclick', (e) => this._onDoubleClick(e));
     this.canvas.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      this._finishPath();
+      this._finishPath(false);
     });
 
     globalBus.on('tool:change', (tool) => {
@@ -121,7 +121,7 @@ class BezierEditor {
 
   _onDoubleClick(e) {
     if (this.currentTool === 'pen' && this.isDrawing) {
-      this._finishPath();
+      this._finishPath(true);
     }
   }
 
@@ -136,14 +136,16 @@ class BezierEditor {
     this._render();
   }
 
-  _finishPath() {
-    if (!this.currentPath || this.currentPath.points.length < 3) {
+  _finishPath(shouldClose) {
+    if (!this.currentPath || this.currentPath.points.length < 2) {
       this.isDrawing = false;
       this.currentPath = null;
       this._render();
       return;
     }
-    closePath(this.currentPath);
+    if (shouldClose && this.currentPath.points.length >= 3) {
+      closePath(this.currentPath);
+    }
     layerState.addPathToActive(this.currentPath);
     this.isDrawing = false;
     this.currentPath = null;
@@ -306,13 +308,18 @@ class BezierEditor {
       }
     }
 
-    this.ctx.strokeStyle = 'rgba(0, 200, 255, 0.8)';
-    this.ctx.lineWidth = 1.5;
-    this.ctx.stroke();
-
     if (path.closed) {
+      this.ctx.strokeStyle = 'rgba(0, 200, 255, 0.8)';
+      this.ctx.setLineDash([]);
+      this.ctx.lineWidth = 1.5;
+      this.ctx.stroke();
       this.ctx.fillStyle = 'rgba(0, 200, 255, 0.08)';
       this.ctx.fill();
+    } else {
+      this.ctx.strokeStyle = 'rgba(255, 80, 80, 0.9)';
+      this.ctx.setLineDash([6, 4]);
+      this.ctx.lineWidth = 2;
+      this.ctx.stroke();
     }
   }
 
@@ -401,7 +408,7 @@ class BezierEditor {
 
   setTool(tool) {
     if (this.isDrawing && tool !== 'pen') {
-      this._finishPath();
+      this._finishPath(false);
     }
     this.currentTool = tool;
     this.canvas.classList.toggle('editing', tool !== 'select');

@@ -16,8 +16,8 @@ export function generateCutoutTexture(layer, paperSize) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    const closedPaths = layer.paths.filter(p => p.closed && p.points.length >= 3);
-    const openPaths = layer.paths.filter(p => !p.closed && p.points.length >= 2);
+    const closedPaths = layer.paths.filter(p => p.cutout !== false && p.closed && p.points.length >= 3);
+    const openPaths = layer.paths.filter(p => p.cutout !== false && !p.closed && p.points.length >= 2);
 
     if (openPaths.length > 0) {
       for (const path of openPaths) {
